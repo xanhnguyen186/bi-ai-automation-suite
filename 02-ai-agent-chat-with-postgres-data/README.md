@@ -205,7 +205,7 @@ The implementation consists of two connected workflows. The main workflow manage
 
 ### Main workflow
 
-![Main n8n workflow](docs/main_workflow.png)
+![Main n8n workflow](docs/main_workflow_n8n.png)
 
 | Node | Responsibility |
 |---|---|
@@ -220,7 +220,7 @@ The implementation consists of two connected workflows. The main workflow manage
 
 ### Database sub-workflow
 
-![Database sub-workflow](docs/sub_workflow.png)
+![Database sub-workflow](docs/sub_workflow_n8n.png)
 
 | Node | Responsibility |
 |---|---|
