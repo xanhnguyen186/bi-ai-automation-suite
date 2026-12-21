@@ -201,7 +201,7 @@ The agent uses the conversation context to retrieve the relevant data, summarise
 
 ## 🧩 Current n8n implementation
 
-The current implementation consists of two connected workflows.
+The implementation consists of two connected workflows. The main workflow manages conversation, tool selection and answer verification, while the database sub-workflow handles SQL generation, validation, self-correction and data retrieval.
 
 ### Main workflow
 
@@ -210,12 +210,13 @@ The current implementation consists of two connected workflows.
 | Node | Responsibility |
 |---|---|
 | Chat Trigger | Receives the user's message |
-| Data Analyst AI Agent | Interprets intent, selects tools and prepares the response |
-| OpenAI Chat Model | Provides language understanding and response generation |
-| Postgres Chat Memory | Maintains conversation history for follow-up questions |
-| Database Query Tool | Sends a complete analytical request to the database sub-workflow |
-| Structured Output Parser | Enforces the expected JSON response structure |
-| Format Response | Checks the chart structure and generates the QuickChart image link |
+| Data Analyst AI Agent | Interprets user intent and decides whether to answer directly, clarify the request, reuse previous results or query the database |
+| OpenAI Chat Model | Provides language understanding, reasoning and response generation |
+| Postgres Chat Memory | Maintains conversation history to support contextual follow-up questions and reduce unnecessary database calls |
+| Database Query Tool | Sends a complete, self-contained analytical request to the database sub-workflow |
+| Structured Output Parser | Enforces a consistent JSON response structure containing answer text and optional chart specifications |
+| Grounding Check | Compares chart labels and numerical values against original database evidence, rebuilds supported responses and withholds unverified figures |
+| Format Response | Validates chart structure, formats the final response and generates the QuickChart image link |
 
 ### Database sub-workflow
 
@@ -223,15 +224,16 @@ The current implementation consists of two connected workflows.
 
 | Node | Responsibility |
 |---|---|
-| Workflow Trigger | Receives the analytical question |
-| SQL Query Generator | Generates PostgreSQL using the schema, business rules and examples |
-| Query Validation | Checks the SQL against predefined restrictions |
-| IF | Routes accepted, blocked and unsupported requests |
-| Execute SQL Query | Retrieves the requested database results |
-| Format Result | Packages the results and execution status |
-| Google Sheets | Records the question, generated SQL and outcome |
-| Edit Fields | Returns the required information to the agent |
-
+| Workflow Trigger | Receives the analytical question from the main agent |
+| SQL Query Generator | Generates a PostgreSQL query using the database schema, table relationships, business definitions and worked examples |
+| Anthropic Chat Model | Provides the language model for SQL generation and correction |
+| Query Validation | Checks generated SQL against permitted operations, approved tables, allowed functions and row limits |
+| Valid? | Routes approved queries to execution and rejected queries to retry assessment |
+| Can Retry? | Allows one correction attempt for recoverable validation errors and stops restricted or repeatedly unsuccessful requests |
+| Execute a SQL Query | Executes validated SQL and performs numerical calculations directly in PostgreSQL |
+| Format Result | Preserves database evidence, identifies missing or empty results, flags truncated data and assigns an execution status |
+| Append Row in Sheet | Logs the question, generated SQL, execution status and result metadata for monitoring and traceability |
+| Edit Fields | Returns structured database evidence and execution metadata to the main agent for response generation and grounding checks |
 
 ## 🗂️ Data and limitations
 
