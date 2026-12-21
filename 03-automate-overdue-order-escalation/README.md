@@ -2,7 +2,7 @@
 
 **Every day it finds overdue orders, decides who owns the fix, and sends each team a short prioritised list. Every flagged order is logged for follow-up.**
 
-![Alert email to an owner team](docs/email_alert.png)
+![Alert email to an owner team](docs/workflow_diagram.png)
 
 ## 📋 Overview
 
