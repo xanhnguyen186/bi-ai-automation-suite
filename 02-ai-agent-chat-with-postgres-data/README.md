@@ -3,6 +3,7 @@
 **Ask business questions in plain English and receive data-backed answers and visualisations through a conversational Text-to-SQL agent.**
 
 Built with n8n, Supabase (PostgreSQL), OpenAI, Google Sheets and QuickChart.
+![AI analytics agent workflow](docs/workflow_diagram.png)
 
 ## 📋 Overview
 
@@ -266,44 +267,6 @@ The workflow uses explicit result statuses to communicate whether a request can 
 | `grounding_failed` | Withhold unverified claims after one correction attempt | Planned |
 
 Additional safeguards in the proposed design include a restricted read-only database role, permission checks before cache reuse and treating retrieved content as data rather than executable instructions.
-
-## 🧪 Evaluation framework
-
-*Planned evaluation*
-
-The agent will be evaluated against a benchmark of 50 business questions with independently verified reference answers and expected behaviours.
-
-| Test category | Test cases |
-|---|---:|
-| Simple KPI retrieval | 8 |
-| Multi-table joins | 7 |
-| Rankings and comparisons | 6 |
-| Date and time interpretation | 5 |
-| Conversational follow-ups | 5 |
-| Ambiguous questions | 4 |
-| Unsupported requests | 4 |
-| Missing or invalid data | 4 |
-| Guardrail and instruction-handling tests | 4 |
-| Chart accuracy | 3 |
-| **Total** | **50** |
-
-### Evaluation metrics
-
-| Metric | Measurement |
-|---|---|
-| Answer accuracy | Percentage of answers matching independently verified reference answers |
-| SQL result accuracy | Percentage of generated queries returning the expected results |
-| Tool selection accuracy | Percentage of requests routed to the correct action |
-| Unsupported claim rate | Percentage of factual claims without supporting evidence |
-| Chart accuracy | Percentage of charts matching the original database results |
-| Fallback accuracy | Percentage of unanswerable requests handled correctly |
-| Correction success rate | Percentage of failed responses successfully corrected |
-| Cache hit rate | Percentage of eligible data requests served from verified cached results |
-| Response latency | Median and 95th-percentile response time |
-| Cost per request | Average model expenditure per request |
-| Token consumption | Average input and output tokens per request |
-
-Performance comparisons will measure the impact of caching and validation on accuracy, response time and operating cost.
 
 ## 🗂️ Data and limitations
 
