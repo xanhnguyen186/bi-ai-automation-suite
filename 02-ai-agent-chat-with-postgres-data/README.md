@@ -1,101 +1,350 @@
 # AI Agent to Chat with E-commerce Sales & Delivery Data using Text-to-SQL, Supabase & OpenAI
 
-**Ask questions about sales and delivery in plain English and get an answer with a chart. The model writes the SQL, and a validation layer decides whether it may run.**
+**Ask business questions in plain English and receive data-backed answers and visualisations through a conversational Text-to-SQL agent.**
 
-![Chart answer in the chat](docs/workflow_diagram.png)
+Built with n8n, Supabase (PostgreSQL), OpenAI, Google Sheets and QuickChart.
 
 ## 📋 Overview
 
-Operations and sales teams ask the same questions repeatedly: what was revenue last month, which categories lead, which states have the slowest delivery. Each one normally goes to an analyst. This chatbot lets staff ask directly, against live database tables, and shows the SQL that produced every answer.
+Sales and operations teams frequently need answers to questions about revenue, product performance and delivery delays. Answering these questions often requires an analyst to write SQL, check the results and prepare a visualisation.
 
-**Stack:** n8n · Supabase (PostgreSQL) · OpenAI · Google Sheets · QuickChart
+This project explores how an AI agent can automate that process while maintaining control over database access, calculation accuracy and the reliability of its answers.
 
-## ⚠️ The problem
+The agent interprets natural-language questions, decides when to retrieve data, generates SQL through a dedicated database tool and presents the results in a conversational format.
 
-Self-service analytics usually fails in one of two ways. Dashboards can't answer a question nobody planned for, and a chatbot that writes SQL freely can return wrong numbers or run something it should not. The goal here was a middle path: flexible questions, with controls around what the model can do.
+## ⚠️ The business problem
 
-## ✨ What it does
+- Existing dashboards cannot cover every business question.
+- Repeated analytical requests consume analysts' time.
+- Business users may lack the SQL knowledge needed to explore data independently.
+- AI-generated SQL can produce incorrect results or attempt unauthorised operations.
+- LLMs can misinterpret query results or introduce unsupported claims.
 
-Example questions it handles:
+The objective is to make business data more accessible while keeping analytical outputs accurate, traceable and verifiable.
 
-- *What was total revenue last month?*
-- *Which 10 product categories had the highest revenue?*
-- *What share of orders were delivered late, by state?*
-- *What is the average delivery time per state?*
+## ✨ What it can answer
 
-For each question it returns a short written answer, a bar, line or pie chart when the data suits one, and writes a log row (question, generated SQL, status). Questions it cannot answer from the data, such as returns, reviews or profit, get a clear "not supported" reply and not a guess.
+| Business area | Example question |
+|---|---|
+| Revenue | What was total revenue last month? |
+| Product performance | Which 10 categories generated the most revenue? |
+| Delivery performance | What percentage of orders arrived late in each state? |
+| Operational bottlenecks | Which delivery stage takes the longest? |
+| Customer behaviour | How many unique customers placed an order? |
+| Trends | How did monthly revenue change in 2017? |
+
+The assistant can return a short written answer, a ranked comparison or a chart depending on the question and available data.
+
+## 🧠 Agent architecture
+
+The system follows a single-agent architecture with a dedicated database tool, conversation memory and independent validation steps.
+
+The agent decides what information is needed and how to present it. SQL and application code handle calculations, data retrieval and validation.
+
+### Proposed workflow
+
+![AI analytics agent workflow](docs/workflow_diagram.png)
+
+The proposed architecture extends the current n8n implementation with result caching, business rule validation, independent grounding checks and controlled self-correction.
+
+### 1. Understand the request
+
+The agent interprets the user's question using the current message and relevant conversation history.
+
+| Request type | Agent behaviour |
+|---|---|
+| Greeting or general enquiry | Respond directly without querying the database |
+| Ambiguous question | Ask for clarification |
+| Supported data question | Identify the required metric, period, filters and grouping |
+| Follow-up question | Use conversation context to reconstruct the complete request |
+| Unsupported question | Explain what information is unavailable |
+
+This allows the agent to select actions dynamically and avoid unnecessary database calls.
+
+### 2. Check previously verified results
+
+*Planned enhancement*
+
+Before generating SQL, the workflow checks whether a previous verified result can answer the request.
+
+A cached result can be reused when the following conditions are satisfied.
+
+- The requested metric and business definition match.
+- The reporting period, filters, grouping and ranking match.
+- The underlying dataset and metric definitions are up to date.
+- The user has permission to access the result.
+- The stored result contains all information required for the answer.
+
+For example, a user asking for revenue by category and subsequently requesting a chart of the same figures should be able to reuse the existing results.
+
+Conversation memory provides context, while the result cache stores verified database outputs.
+
+This approach aims to reduce repeated SQL generation, database workload, token consumption and response time.
+
+### 3. Generate and validate SQL
+
+When new data is required, the agent sends a complete, self-contained question to the database sub-workflow.
+
+The SQL generator receives contextual information through its system prompt.
+
+- Approved database tables and columns.
+- Table relationships and join conditions.
+- Business metric definitions.
+- Date and currency handling rules.
+- Worked SQL examples.
+- Unsupported analytical requests.
+
+The generated SQL passes through a separate validation step before execution.
+
+| Validation | Purpose |
+|---|---|
+| Statement type | Restrict queries to read-only analytical statements |
+| Single statement | Prevent multiple SQL statements from being executed |
+| Approved tables | Restrict access to the five permitted tables |
+| Restricted keywords | Block data modification and administrative operations |
+| Row limits | Control the volume of returned data |
+| Business rules — planned | Check whether the SQL matches the requested metric and filters |
+
+For example, a revenue query may execute successfully while incorrectly including cancelled orders. Business rule validation is designed to identify this type of analytical error before execution.
+
+### 4. Retrieve and prepare evidence
+
+The approved query runs against PostgreSQL.
+
+The database tool returns a structured result containing the query status, retrieved rows and row count.
+
+The proposed workflow also preserves the original query results, reporting period, filters and source information for independent verification.
+
+All numerical calculations are performed using SQL or application code.
+
+### 5. Generate the answer
+
+The agent interprets the retrieved evidence and prepares a concise response appropriate to the user's question.
+
+The response should include relevant figures, reporting periods, filters and any material limitations.
+
+For analytical questions, the agent selects an appropriate visualisation.
+
+| Visualisation | Intended use |
+|---|---|
+| Bar chart | Rankings and category comparisons |
+| Line chart | Trends over time |
+| Pie chart | Complete parts of a whole |
+| Text only | Single figures and simple answers |
+
+The agent should distinguish observed patterns from possible explanations and avoid claiming that the data proves an underlying cause without supporting evidence.
+
+### 6. Verify the answer against the evidence
+
+*Planned enhancement*
+
+An independent grounding check compares the AI-generated answer with the original database results before the response reaches the user.
+
+The verification process covers three areas.
+
+| Check | What is verified |
+|---|---|
+| Format | All required response fields are present |
+| Evidence | Figures, category names, dates and factual claims are supported by the query results |
+| Visualisation | Chart labels, values and ordering correspond to the original results |
+
+The proposed chart-building script retrieves numerical values directly from verified database rows. The agent selects the chart type and relevant fields.
+
+If verification fails, the agent receives details of the discrepancy and is allowed one correction attempt.
+
+If the answer still fails verification, the workflow withholds the unreliable figures and recommends analyst review.
+
+### 7. Deliver and log the response
+
+The verified response is returned to the user through the chat interface.
+
+The current workflow logs the question, generated SQL and execution status in Google Sheets.
+
+Additional logging is planned for cache usage, validation outcomes, correction attempts, response time and model usage.
 
 ## 💬 A conversation with the assistant
 
-**1. It starts with a greeting.** A greeting does not need the database, so the agent answers directly, says what it can cover (orders, delivered revenue, on-time rate, top categories and states, trends and comparisons) and which dates the data spans. No query is run.
+### 1. Greeting and capability discovery
+
+The agent explains what it can answer and the available reporting period without calling the database.
 
 ![Greeting](docs/greeting.png)
 
-**2. A direct question gets a direct answer.** Asked to count total orders, the agent calls the database tool once, the generated SQL passes validation, and the answer comes back in one line with the date range. The question, the SQL and the outcome are logged.
+### 2. Direct data retrieval
+
+**User:** Count total orders.
+
+The agent retrieves the order count through the database tool and returns a concise answer with the reporting period.
 
 ![Total order count](docs/direct.png)
 
-**3. When a question is unclear, it asks.** "Top sold products?" could mean units or revenue, over any period. The agent asks which measure and which period, and it also explains a limit of the data: there are product IDs and categories but no product names. It offers the two alternatives it can answer, top categories or top product IDs.
+### 3. Handling ambiguous questions
+
+**User:** Top sold products?
+
+The agent recognises that the request is missing important information.
+
+It asks whether the user wants to rank products by units sold or delivered revenue and which reporting period to use.
+
+It also explains that the dataset contains product IDs and categories but does not include individual product names.
 
 ![Clarifying question](docs/clarification.png)
 
-**4. It uses the conversation, and charts the answer.** The reply to that clarification was "Then show me top categories by delivered revenue in 2018". The agent runs the query, names the leading categories with their revenue in the text, and shows the top 10 as a bar chart built by a script from the validated result.
+### 4. Contextual follow-up and visualisation
 
-![Top categories chart](docs/chart.png)
+The user clarifies the requested metric, product grouping and reporting period.
 
-In each case the agent decides whether to answer directly, ask a question, or query the database, and every database query goes through the same validation.
+The agent uses the conversation context to retrieve the relevant data, summarise the leading categories and present a ranked bar chart.
 
+![Top categories by delivered revenue](docs/chart.png)
 
-## 🧩 Workflow
+## 🧩 Current n8n implementation
+
+The current implementation consists of two connected workflows.
+
 ### Main workflow
-![Main_Workflow](docs/main_workflow.png)
 
-| Node | What it does |
+![Main n8n workflow](docs/main_workflow.png)
+
+| Node | Responsibility |
 |---|---|
-| Chat Trigger | Receives the user's message in the n8n chat |
-| AI Agent | Understands the question, calls the database tool once, writes the final answer |
-| Database tool (Call n8n Workflow) | Passes a complete, self-contained question to the sub-workflow |
-| Memory | Keeps the conversation history in Supabase so follow-up questions work |
-| Structured Output Parser | Forces the reply into a fixed JSON shape: answer text plus optional chart spec |
-| Format Response (Code) | Validates the chart spec and builds the chart image link |
+| Chat Trigger | Receives the user's message |
+| Data Analyst AI Agent | Interprets intent, selects tools and prepares the response |
+| OpenAI Chat Model | Provides language understanding and response generation |
+| Postgres Chat Memory | Maintains conversation history for follow-up questions |
+| Database Query Tool | Sends a complete analytical request to the database sub-workflow |
+| Structured Output Parser | Enforces the expected JSON response structure |
+| Format Response | Checks the chart structure and generates the QuickChart image link |
 
-### Sub-workflow: the database tool
-![Sub_Workflow](docs/sub_workflow.png)
+### Database sub-workflow
 
-| Node | What it does |
+![Database sub-workflow](docs/sub_workflow.png)
+
+| Node | Responsibility |
 |---|---|
-| When Executed by Another Workflow | Receives the question |
-| SQL Generator (LLM chain) | Turns the question into one SQL query, using the schema, metric definitions and worked examples in its prompt |
-| Query Validation (Code) | Accepts a single read-only query on approved tables only, rejects everything else, and adds a row limit |
-| Valid? (IF) | Sends valid queries on and blocked or unsupported ones straight to the reply |
-| Execute Query (Postgres) | Runs the approved query |
-| Format Result (Code) | Packages the rows as `ok`, `no_rows`, `unsupported` or `blocked` for the agent |
-| Log (Google Sheets) | Records the question, SQL and outcome |
+| Workflow Trigger | Receives the analytical question |
+| SQL Query Generator | Generates PostgreSQL using the schema, business rules and examples |
+| Query Validation | Checks the SQL against predefined restrictions |
+| IF | Routes accepted, blocked and unsupported requests |
+| Execute SQL Query | Retrieves the requested database results |
+| Format Result | Packages the results and execution status |
+| Google Sheets | Records the question, generated SQL and outcome |
+| Edit Fields | Returns the required information to the agent |
 
-## 🔑 Key decisions
+## 📐 Business metric definitions
 
-**The model never touches the database directly.** It only produces text. A separate code step checks that the text is a single `SELECT` or `WITH` query, contains no write or admin keywords, uses only the five approved tables, and carries a row limit. Anything else is blocked before it reaches Postgres.
+Consistent metric definitions are provided to the SQL generator through its system prompt.
 
-**Metric definitions live in the prompt.** Revenue means delivered orders only, "late" means delivered after the estimated date, and "last month" is relative to the latest order in the data. The same question therefore gives the same answer every time.
+| Metric | Definition |
+|---|---|
+| Revenue | Sum of item prices from delivered orders, excluding freight |
+| Order count | Number of distinct orders |
+| Average order value | Delivered revenue divided by distinct delivered orders |
+| Unique customers | Number of distinct customer unique IDs |
+| Late delivery | Actual delivery time exceeds the estimated delivery time |
+| On-time delivery rate | Percentage of eligible delivered orders received on or before the estimated date |
+| Payment time | Time between purchase and payment approval |
+| Seller processing time | Time between payment approval and courier handover |
+| Shipping time | Time between courier handover and customer delivery |
+| Last month | Calendar month preceding the latest order month in the dataset |
 
-**Unsupported means unsupported.** If the data cannot answer a question, the model returns an explicit marker and the agent says so. This is safer than a plausible but invented number.
+Currency is expressed in Brazilian reais (R$).
 
-**Charts are built by code.** The agent only proposes a chart type, labels and values. The script validates them and builds the image, so a malformed chart never breaks the reply.
+## 🛡️ Guardrails and uncertainty handling
 
-**One call per question.** The tool returns a status the agent can act on, which stops repeated retries and keeps API usage low.
+The workflow uses explicit result statuses to communicate whether a request can be answered.
+
+| Status | Expected response | Implementation |
+|---|---|---|
+| `ok` | Answer using retrieved results | Current |
+| `no_rows` | Explain that no matching records were found | Current |
+| `unsupported` | Explain that the requested information is unavailable | Current |
+| `blocked` | Prevent execution of a restricted query | Current |
+| `data_quality_error` | Explain why the available data is unreliable | Planned |
+| `execution_error` | Explain that the query could not be completed | Planned |
+| `partial_result` | Disclose incomplete or truncated results | Planned |
+| `grounding_failed` | Withhold unverified claims after one correction attempt | Planned |
+
+Additional safeguards in the proposed design include a restricted read-only database role, permission checks before cache reuse and treating retrieved content as data rather than executable instructions.
+
+## 🧪 Evaluation framework
+
+*Planned evaluation*
+
+The agent will be evaluated against a benchmark of 50 business questions with independently verified reference answers and expected behaviours.
+
+| Test category | Test cases |
+|---|---:|
+| Simple KPI retrieval | 8 |
+| Multi-table joins | 7 |
+| Rankings and comparisons | 6 |
+| Date and time interpretation | 5 |
+| Conversational follow-ups | 5 |
+| Ambiguous questions | 4 |
+| Unsupported requests | 4 |
+| Missing or invalid data | 4 |
+| Guardrail and instruction-handling tests | 4 |
+| Chart accuracy | 3 |
+| **Total** | **50** |
+
+### Evaluation metrics
+
+| Metric | Measurement |
+|---|---|
+| Answer accuracy | Percentage of answers matching independently verified reference answers |
+| SQL result accuracy | Percentage of generated queries returning the expected results |
+| Tool selection accuracy | Percentage of requests routed to the correct action |
+| Unsupported claim rate | Percentage of factual claims without supporting evidence |
+| Chart accuracy | Percentage of charts matching the original database results |
+| Fallback accuracy | Percentage of unanswerable requests handled correctly |
+| Correction success rate | Percentage of failed responses successfully corrected |
+| Cache hit rate | Percentage of eligible data requests served from verified cached results |
+| Response latency | Median and 95th-percentile response time |
+| Cost per request | Average model expenditure per request |
+| Token consumption | Average input and output tokens per request |
+
+Performance comparisons will measure the impact of caching and validation on accuracy, response time and operating cost.
 
 ## 🗂️ Data and limitations
 
-Dataset: [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce). Five tables are used: orders, order items, customers, products and the category translation. The data is historical (2016 to 2018), so "last month" means the last month in the data. Returns, reviews and profit are not in these tables. The validation layer is the main control; a production version would also run queries through a read-only database role.
+**Dataset:** [Brazilian E-Commerce Public Dataset by Olist](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)
+
+The project uses five relational tables.
+
+| Table | Description |
+|---|---|
+| `orders` | Order status and fulfilment timestamps |
+| `order_items` | Individual items, prices and freight values |
+| `customers` | Customer identifiers and locations |
+| `products` | Product identifiers and categories |
+| `product_category_name_translation` | English translations of product categories |
+
+The dataset contains approximately 100,000 historical orders from 2016 to 2018.
+
+### Limitations
+
+- The selected tables do not contain returns, refunds, review scores or product costs.
+- Relative dates are interpreted against the latest order date in the dataset.
+- Historical data limits the evaluation of real-time cache freshness.
+- The current SQL validator uses pattern-based checks and cannot guarantee complete SQL safety or analytical correctness.
+- The current structured output parser checks response structure without independently verifying factual accuracy.
+- Automated grounding checks may still miss misleading interpretations or errors in the underlying data.
+- The project uses public data and has not been validated for production use with confidential business information.
 
 ## 🛠️ Skills demonstrated
 
-Text-to-SQL · LLM agents and tool use · Prompt design with schema and examples · Input validation and guardrails · PostgreSQL · n8n sub-workflows · Structured output parsing · Query logging
+| Area | Skills |
+|---|---|
+| AI agent development | Tool calling, dynamic routing, conversational memory, workflow orchestration |
+| Prompt engineering | Schema grounding, business context, few-shot prompting, structured outputs |
+| Data analytics | Text-to-SQL, relational modelling, KPI definitions, analytical reasoning |
+| Responsible AI | Query restrictions, uncertainty handling, validation and traceability |
+| Automation | n8n, JavaScript, PostgreSQL, Supabase, Google Sheets and QuickChart |
 
 ## 📁 Repository contents
 
-- [`prompts/`](prompts/): agent and SQL generator system prompts
-- [`scripts/`](scripts/): validation, result formatting and chart-building code
-- [`docs/`](docs/): screenshots
+- [`prompts/`](prompts/) — AI agent and SQL generator system prompts.
+- [`scripts/`](scripts/) — SQL validation, result formatting and chart generation.
+- [`docs/`](docs/) — Architecture diagram, workflow screenshots and conversation examples.
 
 [Back to the portfolio](../README.md)
