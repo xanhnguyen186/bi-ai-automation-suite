@@ -232,41 +232,6 @@ The current implementation consists of two connected workflows.
 | Google Sheets | Records the question, generated SQL and outcome |
 | Edit Fields | Returns the required information to the agent |
 
-## 📐 Business metric definitions
-
-Consistent metric definitions are provided to the SQL generator through its system prompt.
-
-| Metric | Definition |
-|---|---|
-| Revenue | Sum of item prices from delivered orders, excluding freight |
-| Order count | Number of distinct orders |
-| Average order value | Delivered revenue divided by distinct delivered orders |
-| Unique customers | Number of distinct customer unique IDs |
-| Late delivery | Actual delivery time exceeds the estimated delivery time |
-| On-time delivery rate | Percentage of eligible delivered orders received on or before the estimated date |
-| Payment time | Time between purchase and payment approval |
-| Seller processing time | Time between payment approval and courier handover |
-| Shipping time | Time between courier handover and customer delivery |
-| Last month | Calendar month preceding the latest order month in the dataset |
-
-Currency is expressed in Brazilian reais (R$).
-
-## 🛡️ Guardrails and uncertainty handling
-
-The workflow uses explicit result statuses to communicate whether a request can be answered.
-
-| Status | Expected response | Implementation |
-|---|---|---|
-| `ok` | Answer using retrieved results | Current |
-| `no_rows` | Explain that no matching records were found | Current |
-| `unsupported` | Explain that the requested information is unavailable | Current |
-| `blocked` | Prevent execution of a restricted query | Current |
-| `data_quality_error` | Explain why the available data is unreliable | Planned |
-| `execution_error` | Explain that the query could not be completed | Planned |
-| `partial_result` | Disclose incomplete or truncated results | Planned |
-| `grounding_failed` | Withhold unverified claims after one correction attempt | Planned |
-
-Additional safeguards in the proposed design include a restricted read-only database role, permission checks before cache reuse and treating retrieved content as data rather than executable instructions.
 
 ## 🗂️ Data and limitations
 
