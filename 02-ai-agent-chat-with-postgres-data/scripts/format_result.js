@@ -1,40 +1,125 @@
-const TRIGGER_NODE = 'When Executed by Another Workflow';   
-const QUESTION_FIELD = 'question';                          
-const VALIDATION_NODE = 'Query Validation';                 
-const MAX_ROWS_TO_AGENT = 50;                               
+// ============================================
+// 1. CONFIGURATION
+// ============================================
 
-const v = $(VALIDATION_NODE).first().json;
-let question = '';
-try { question = String($(TRIGGER_NODE).first().json[QUESTION_FIELD] || ''); } catch (e) {}
+const MAX_ROWS = 50;
 
-const out = { status: '', message: '', result: '', row_count: 0, sql: v.sql || '', question, logged_at: new Date().toISOString() };
+const question = $('When Executed by Another Workflow')
+  .first().json.question;
 
-if (!v.valid) {
-  // Branch FALSE: the query never ran
-  if (v.unsupported) {
-    out.status = 'unsupported';
-    out.message = 'This information is not available in the database. Tell the user you do not have this data. Do not guess.';
-  } else {
-    out.status = 'blocked';
-    out.message = 'The query was not run (' + (v.reason || 'failed validation') + '). Ask the user to rephrase the question, or say you cannot answer it.';
-  }
-  return [{ json: out }];
+const rows = $input.all()
+  .map(i => i.json)
+  .filter(r => r && Object.keys(r).length);
+
+const out = {
+  question,
+  sql: '',
+  logged_at: new Date().toISOString(),
+  result: '[]',
+  row_count: 0,
+  shown_count: 0,
+  truncated: false
+};
+
+function finish(status, message) {
+  return [{
+    json: { ...out, status, message }
+  }];
 }
 
-// Branch TRUE: rows came back from Postgres. Drop the empty placeholder item that "Always Output Data" creates.
-const rows = $input.all().map(i => i.json).filter(r => r && Object.keys(r).length > 0);
+
+// ============================================
+// 2. CHECK VALIDATION RESULT
+// ============================================
+
+let v;
+
+try {
+  v = $('Query Validation').itemMatching(0).json;
+} catch {
+  return finish(
+    'blocked',
+    'Could not verify which query produced this result.'
+  );
+}
+
+if (v.unsupported === true) {
+  return finish(
+    'unsupported',
+    'The requested data is unavailable.'
+  );
+}
+
+if (v.valid !== true || !v.sql) {
+  return finish(
+    'blocked',
+    'The query did not pass validation.'
+  );
+}
+
+out.sql = v.sql;
+
+
+// ============================================
+// 3. CHECK EMPTY RESULTS
+// ============================================
+
+if (!rows.length) {
+  return finish(
+    'no_rows',
+    'No records matched the requested filters.'
+  );
+}
+
+
+// ============================================
+// 4. PRESERVE DATABASE EVIDENCE
+// ============================================
+
+const missing = x => x == null || x === '';
+
+const shown = rows.slice(0, MAX_ROWS);
+
 out.row_count = rows.length;
+out.shown_count = shown.length;
+out.truncated = shown.length < rows.length;
+out.result = JSON.stringify(shown);
 
-if (rows.length === 0) {
-  out.status = 'no_rows';
-  out.message = 'The query ran but returned no rows. Tell the user there is no data for that question or period.';
-  return [{ json: out }];
+
+// ============================================
+// 5. DATA QUALITY CHECKS
+// ============================================
+
+if (rows.every(r => Object.values(r).every(missing))) {
+  return finish(
+    'missing_data',
+    'The query returned only missing values.'
+  );
 }
 
-const shown = rows.slice(0, MAX_ROWS_TO_AGENT);
-out.status = 'ok';
-out.result = JSON.stringify(shown);
-out.message = rows.length > shown.length
-  ? 'Showing the first ' + shown.length + ' of ' + rows.length + ' rows. Use only these figures in your answer.'
-  : 'Use only these figures in your answer.';
-return [{ json: out }];
+const notes = [];
+
+if (out.truncated) {
+  notes.push(
+    'Showing ' + shown.length + ' of ' +
+    rows.length + ' returned rows. ' +
+    'This is a partial result.'
+  );
+}
+
+if (shown.some(r => Object.values(r).some(missing))) {
+  notes.push(
+    'Missing values are unavailable. ' +
+    'Do not treat them as zero.'
+  );
+}
+
+
+// ============================================
+// 6. RETURN FORMATTED RESULT
+// ============================================
+
+return finish(
+  'ok',
+  notes.join(' ') || 'Use only the returned figures.'
+);
