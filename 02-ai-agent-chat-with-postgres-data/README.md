@@ -197,7 +197,7 @@ The user clarifies the requested metric, product grouping and reporting period.
 
 The agent uses the conversation context to retrieve the relevant data, summarise the leading categories and present a ranked bar chart.
 
-![Top categories by delivered revenue](docs/chart.png)
+![Top categories by delivered revenue](docs/chart_answer.png)
 
 ## 🧩 Current n8n implementation
 
